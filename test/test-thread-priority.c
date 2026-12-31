@@ -52,6 +52,10 @@ TEST_IMPL(thread_priority) {
   int policy;
   struct sched_param param;
 #endif
+#ifdef __linux__
+  int before;
+  int r;
+#endif
   uv_thread_t task_id;
 
   /* Verify that passing a NULL pointer returns UV_EINVAL. */
@@ -88,9 +92,19 @@ TEST_IMPL(thread_priority) {
  * test set nice value for the calling thread with default schedule policy
 */
 #ifdef __linux__
-  ASSERT_OK(uv_thread_setpriority(pthread_self(), UV_THREAD_PRIORITY_LOWEST));
-  ASSERT_OK(uv_thread_getpriority(pthread_self(), &priority));
-  ASSERT_EQ(priority, (0 - UV_THREAD_PRIORITY_LOWEST * 2));
+  ASSERT_OK(uv_thread_getpriority(pthread_self(), &before));
+  r = uv_thread_setpriority(pthread_self(), UV_THREAD_PRIORITY_LOWEST);
+  if (before > (0 - UV_THREAD_PRIORITY_LOWEST * 2) &&
+      (r == UV_EACCES || r == UV_EPERM)) {
+    /* Started with a lower priority still (nice), and not allowed to raise
+     * it: it stays as it was. */
+    ASSERT_OK(uv_thread_getpriority(pthread_self(), &priority));
+    ASSERT_EQ(priority, before);
+  } else {
+    ASSERT_OK(r);
+    ASSERT_OK(uv_thread_getpriority(pthread_self(), &priority));
+    ASSERT_EQ(priority, (0 - UV_THREAD_PRIORITY_LOWEST * 2));
+  }
 #endif
 
   uv_sem_post(&sem);
